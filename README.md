@@ -1,24 +1,41 @@
 # Pulso
 
-Monitor de caídas con planes Free y Pro. Revisa tus sitios, guarda la latencia y avisa cuando caen y cuando se recuperan.
+Uptime monitoring with Free and Pro plans. Pulso checks your websites, records latency and alerts you when they go down and when they recover.
 
-> En construcción: proyecto 1 (núcleo).
+> Work in progress: project 1 (core).
 
-## Correr en local
+## Run locally
 
-Requisitos: Docker y Docker Compose.
+Requirements: Docker and Docker Compose.
 
 ```bash
-cp .env.example .env        # y cambia las claves
+cp .env.example .env        # then change the secrets
 docker compose up -d --build
 curl http://localhost:8000/health
 ```
 
-## Estructura
+Interactive API docs: http://localhost:8000/docs
 
-| Ruta | Contenido |
+## Plans
+
+| Feature | Free | Pro |
+| --- | --- | --- |
+| Monitors | 5 | 50 |
+| Check interval | Every 5 min | Every 1 min |
+| History | 7 days | 90 days |
+| Status page | "Powered by Pulso" | Unbranded |
+
+Limits are enforced by the backend, which returns `402 Payment Required` when a limit is exceeded.
+
+## Project structure
+
+| Path | Contents |
 | --- | --- |
-| `app/core/` | Configuración, conexión a la base, modelos y límites por plan |
-| `app/api/` | API (FastAPI) |
-| `app/migrations/` | Migraciones de Alembic |
-| `compose.yaml` | Servicios para correr todo junto |
+| `app/core/` | Settings, database connection, models and plan limits |
+| `app/api/` | API (FastAPI): auth and monitors |
+| `app/migrations/` | Alembic migrations |
+| `compose.yaml` | Services to run everything together |
+
+## Problems I solved
+
+- **Alembic could not import app modules inside the container** (`ModuleNotFoundError: No module named 'core'`). Fixed by setting `PYTHONPATH=/app` in the Dockerfile.

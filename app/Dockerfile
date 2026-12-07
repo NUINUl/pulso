@@ -8,10 +8,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# Usuario sin privilegios: si alguien entra al contenedor, no es root
+# Unprivileged user: if someone gets into the container, they are not root
 RUN useradd --create-home pulso
 USER pulso
 
 EXPOSE 8000
-# Aplica migraciones y arranca la API
+# Apply migrations, then start the API
 CMD ["sh", "-c", "alembic upgrade head && uvicorn api.main:app --host 0.0.0.0 --port 8000"]

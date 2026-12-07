@@ -1,4 +1,4 @@
-"""Límites de cada plan. El backend los valida; el frontend solo los muestra."""
+"""Plan limits. The backend enforces them; the frontend only displays them."""
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -13,7 +13,7 @@ class PlanLimits:
     max_monitors: int
     min_interval_seconds: int
     history_days: int
-    branded_status_page: bool  # True = muestra "Hecho con Pulso"
+    branded_status_page: bool  # True = shows "Powered by Pulso"
 
 
 PLAN_LIMITS: dict[Plan, PlanLimits] = {

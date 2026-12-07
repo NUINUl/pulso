@@ -1,8 +1,8 @@
-"""Alembic: conecta las migraciones con los modelos y la base."""
+"""Alembic: connects the migrations to the models and the database."""
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from core import models  # noqa: F401  (registra las tablas en Base.metadata)
+from core import models  # noqa: F401  (registers the tables in Base.metadata)
 from core.config import settings
 from core.db import Base
 
