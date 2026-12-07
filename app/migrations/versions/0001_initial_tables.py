@@ -1,4 +1,4 @@
-"""tablas iniciales: users, monitors, checks, incidents
+"""initial tables: users, monitors, checks, incidents
 
 Revision ID: 0001
 Revises:

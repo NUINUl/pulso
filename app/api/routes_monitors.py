@@ -1,0 +1,71 @@
+"""Monitor CRUD. Plan limits are enforced here, never only in the frontend."""
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from api.schemas import MonitorIn, MonitorOut, MonitorUpdate
+from api.security import get_current_user
+from core.db import get_db
+from core.models import Monitor, User
+from core.plans import limits_for
+
+router = APIRouter(prefix="/monitors", tags=["monitors"])
+
+UPGRADE = status.HTTP_402_PAYMENT_REQUIRED  # 402 = "you need the Pro plan"
+
+
+def check_interval(user: User, interval: int) -> None:
+    minimum = limits_for(user.plan).min_interval_seconds
+    if interval < minimum:
+        raise HTTPException(UPGRADE, f"Your plan allows checks every {minimum} s at most. Upgrade to Pro.")
+
+
+def get_own_monitor(monitor_id: int, user: User, db: Session) -> Monitor:
+    # Filtering by user_id stops anyone from reading or editing other users' monitors by changing the id
+    monitor = db.scalar(select(Monitor).where(Monitor.id == monitor_id, Monitor.user_id == user.id))
+    if monitor is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Monitor not found")
+    return monitor
+
+
+@router.get("", response_model=list[MonitorOut])
+def list_monitors(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list[Monitor]:
+    return list(db.scalars(select(Monitor).where(Monitor.user_id == user.id).order_by(Monitor.id)))
+
+
+@router.post("", response_model=MonitorOut, status_code=status.HTTP_201_CREATED)
+def create_monitor(
+    data: MonitorIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> Monitor:
+    limits = limits_for(user.plan)
+    count = db.scalar(select(func.count()).select_from(Monitor).where(Monitor.user_id == user.id))
+    if count >= limits.max_monitors:
+        raise HTTPException(UPGRADE, f"Your plan allows {limits.max_monitors} monitors. Upgrade to Pro.")
+    check_interval(user, data.interval_seconds)
+
+    monitor = Monitor(user_id=user.id, name=data.name, url=str(data.url), interval_seconds=data.interval_seconds)
+    db.add(monitor)
+    db.commit()
+    return monitor
+
+
+@router.patch("/{monitor_id}", response_model=MonitorOut)
+def update_monitor(
+    monitor_id: int, data: MonitorUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> Monitor:
+    monitor = get_own_monitor(monitor_id, user, db)
+    changes = data.model_dump(exclude_unset=True)
+    if "interval_seconds" in changes:
+        check_interval(user, changes["interval_seconds"])
+    if "url" in changes:
+        changes["url"] = str(changes["url"])
+    for field, value in changes.items():
+        setattr(monitor, field, value)
+    db.commit()
+    return monitor
+
+
+@router.delete("/{monitor_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_monitor(monitor_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> None:
+    db.delete(get_own_monitor(monitor_id, user, db))
+    db.commit()
