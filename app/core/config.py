@@ -9,5 +9,16 @@ class Settings(BaseSettings):
     secret_key: str  # signs session cookies; never commit it
     environment: str = "dev"  # dev | prod
 
+    # Email alerts. If smtp_host is empty, alerts are only logged.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    alert_from: str = ""  # sender address shown in the email
+
+    @property
+    def email_enabled(self) -> bool:
+        return bool(self.smtp_host and self.smtp_user and self.smtp_password)
+
 
 settings = Settings()

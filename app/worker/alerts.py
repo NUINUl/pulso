@@ -1,14 +1,54 @@
-"""Sends alerts. For now it only logs them; email comes in the next step."""
+"""Sends alerts by email. Without SMTP settings, it only logs them."""
 import logging
+import smtplib
+from dataclasses import dataclass
+from email.message import EmailMessage
 
-from core.models import Monitor
+from core.config import settings
 
 log = logging.getLogger("pulso.alerts")
 
 
-def send_down_alert(monitor: Monitor, reason: str | None) -> None:
-    log.warning("DOWN  | %s (%s) | user %s | %s", monitor.name, monitor.url, monitor.user.email, reason)
+@dataclass
+class Alert:
+    to: str
+    monitor_name: str
+    url: str
+    went_down: bool  # True = down, False = recovered
+    reason: str | None = None
+
+    @property
+    def subject(self) -> str:
+        state = "DOWN" if self.went_down else "RECOVERED"
+        return f"[Pulso] {self.monitor_name} is {state}"
+
+    @property
+    def body(self) -> str:
+        if self.went_down:
+            return (
+                f"Your monitor '{self.monitor_name}' is down.\n\n"
+                f"URL: {self.url}\nReason: {self.reason or 'unknown'}\n\n"
+                "We will email you again when it recovers.\n\n— Pulso"
+            )
+        return f"Good news: your monitor '{self.monitor_name}' is back up.\n\nURL: {self.url}\n\n— Pulso"
 
 
-def send_recovery_alert(monitor: Monitor) -> None:
-    log.warning("UP    | %s (%s) | user %s", monitor.name, monitor.url, monitor.user.email)
+def send_alert(alert: Alert) -> None:
+    log.warning("%s | %s | %s", alert.subject, alert.url, alert.reason or "")
+    if not settings.email_enabled:
+        return
+
+    msg = EmailMessage()
+    msg["From"] = settings.alert_from or settings.smtp_user
+    msg["To"] = alert.to
+    msg["Subject"] = alert.subject
+    msg.set_content(alert.body)
+    try:
+        # STARTTLS encrypts the connection before sending the password
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as smtp:
+            smtp.starttls()
+            smtp.login(settings.smtp_user, settings.smtp_password)
+            smtp.send_message(msg)
+    except (smtplib.SMTPException, OSError):
+        # A failed email must not stop the worker
+        log.exception("Could not send email to %s", alert.to)

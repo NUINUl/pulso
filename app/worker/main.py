@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 from core.db import SessionLocal
 from core.models import Check, Incident, Monitor, User
 from core.plans import PLAN_LIMITS
-from worker.alerts import send_down_alert, send_recovery_alert
+from worker.alerts import Alert, send_alert
 from worker.checker import CheckResult, check_url
 from worker.state import Transition, next_state
 
@@ -22,6 +22,7 @@ MAX_CONCURRENT_CHECKS = 20  # limits simultaneous HTTP requests
 CLEANUP_EVERY = timedelta(hours=1)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)  # hides one log line per HTTP request
 log = logging.getLogger("pulso.worker")
 
 
@@ -44,7 +45,8 @@ def due_monitors(db: Session) -> list[Monitor]:
     ]
 
 
-def record_result(db: Session, monitor: Monitor, result: CheckResult) -> None:
+def record_result(db: Session, monitor: Monitor, result: CheckResult) -> Alert | None:
+    """Saves the check, updates the monitor state and returns an alert if the state changed."""
     db.add(Check(
         monitor_id=monitor.id, ok=result.ok, status_code=result.status_code,
         latency_ms=result.latency_ms, error=result.error,
@@ -56,14 +58,15 @@ def record_result(db: Session, monitor: Monitor, result: CheckResult) -> None:
 
     if transition == Transition.WENT_DOWN:
         db.add(Incident(monitor_id=monitor.id, cause=result.error))
-        send_down_alert(monitor, result.error)
-    elif transition == Transition.RECOVERED:
+        return Alert(monitor.user.email, monitor.name, monitor.url, went_down=True, reason=result.error)
+    if transition == Transition.RECOVERED:
         open_incident = db.scalar(
             select(Incident).where(Incident.monitor_id == monitor.id, Incident.resolved_at.is_(None))
         )
         if open_incident:
             open_incident.resolved_at = now()
-        send_recovery_alert(monitor)
+        return Alert(monitor.user.email, monitor.name, monitor.url, went_down=False)
+    return None
 
 
 def cleanup_old_checks(db: Session) -> None:
@@ -88,10 +91,13 @@ async def run_tick(client: httpx.AsyncClient, semaphore: asyncio.Semaphore) -> N
 
         # All due monitors are checked in parallel, not one after another
         results = await asyncio.gather(*(limited_check(m) for m in monitors))
-        for monitor, result in zip(monitors, results):
-            record_result(db, monitor, result)
-        db.commit()
+        alerts = [record_result(db, m, r) for m, r in zip(monitors, results)]
+        db.commit()  # save first: an email never announces something that was not stored
         log.info("Checked %d monitor(s)", len(monitors))
+
+    for alert in filter(None, alerts):
+        # SMTP is blocking, so it runs in a thread to keep the event loop free
+        await asyncio.to_thread(send_alert, alert)
 
 
 async def main() -> None:

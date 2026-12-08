@@ -16,6 +16,19 @@ curl http://localhost:8000/health
 
 Interactive API docs: http://localhost:8000/docs
 
+Run the tests:
+
+```bash
+docker compose run --rm api pytest -v
+```
+
+## How outage detection works
+
+1. Every 15 s the worker picks the monitors whose interval has elapsed and checks them in parallel.
+2. A monitor is marked **down only after 2 consecutive failures**, to avoid false alarms from a single network blip.
+3. Going down opens an incident and sends one email; recovering closes the incident and sends another. No repeated alerts while it stays down.
+4. Results are committed to the database **before** emails are sent.
+
 ## Plans
 
 | Feature | Free | Pro |
@@ -33,6 +46,8 @@ Limits are enforced by the backend, which returns `402 Payment Required` when a 
 | --- | --- |
 | `app/core/` | Settings, database connection, models and plan limits |
 | `app/api/` | API (FastAPI): auth and monitors |
+| `app/worker/` | Background worker: checks URLs, detects outages, sends email alerts |
+| `app/tests/` | Unit tests (pytest) |
 | `app/migrations/` | Alembic migrations |
 | `compose.yaml` | Services to run everything together |
 
