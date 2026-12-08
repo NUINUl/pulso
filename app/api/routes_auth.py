@@ -9,6 +9,7 @@ from api.schemas import LoginIn, RegisterIn, UserOut
 from api.security import get_current_user, hash_password, verify_password
 from core.db import get_db
 from core.models import User
+from core.plans import limits_for
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -47,5 +48,9 @@ def logout(request: Request) -> None:
 
 
 @router.get("/me", response_model=UserOut)
-def me(user: User = Depends(get_current_user)) -> User:
-    return user
+def me(user: User = Depends(get_current_user)) -> UserOut:
+    limits = limits_for(user.plan)
+    # Includes the plan limits so the frontend can show "3/5 monitors" without hardcoding them
+    return UserOut.model_validate(user).model_copy(
+        update={"max_monitors": limits.max_monitors, "min_interval_seconds": limits.min_interval_seconds}
+    )

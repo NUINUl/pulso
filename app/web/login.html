@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in · Pulso</title>
+  <script src="/static/theme.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="auth-page">
+    <aside class="auth-side">
+      <a class="brand" href="/login"><span class="brand-mark"></span>Pulso</a>
+      <h2>Know your site is down before your users do.</h2>
+      <p>Checks every minute · Email alerts · Public status page</p>
+    </aside>
+
+    <main class="auth-main">
+      <div class="auth-box">
+        <h1 id="heading">Log in</h1>
+        <p class="muted" id="subheading" style="margin:0 0 24px;">Welcome back.</p>
+        <form id="auth-form" novalidate>
+          <div class="field">
+            <label for="email">Email</label>
+            <input id="email" type="email" autocomplete="email" required>
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" type="password" autocomplete="current-password" minlength="8" required>
+          </div>
+          <button id="submit" type="submit" style="width:100%; justify-content:center;">Log in</button>
+          <p id="error" class="error" role="alert"></p>
+        </form>
+        <p class="switch"><span id="switch-text">No account yet?</span>
+          <button id="switch" class="link" type="button">Create one</button></p>
+      </div>
+    </main>
+  </div>
+  <script src="/static/api.js"></script>
+  <script src="/static/login.js"></script>
+</body>
+</html>

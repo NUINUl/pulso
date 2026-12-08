@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from api.schemas import MonitorIn, MonitorOut, MonitorUpdate
 from api.security import get_current_user
+from api.stats import monitor_stats
 from core.db import get_db
 from core.models import Monitor, User
 from core.plans import limits_for
@@ -29,8 +30,13 @@ def get_own_monitor(monitor_id: int, user: User, db: Session) -> Monitor:
 
 
 @router.get("", response_model=list[MonitorOut])
-def list_monitors(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list[Monitor]:
-    return list(db.scalars(select(Monitor).where(Monitor.user_id == user.id).order_by(Monitor.id)))
+def list_monitors(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list[MonitorOut]:
+    monitors = db.scalars(select(Monitor).where(Monitor.user_id == user.id).order_by(Monitor.id)).all()
+    result = []
+    for m in monitors:
+        uptime, latency = monitor_stats(db, m.id)
+        result.append(MonitorOut.model_validate(m).model_copy(update={"uptime_24h": uptime, "last_latency_ms": latency}))
+    return result
 
 
 @router.post("", response_model=MonitorOut, status_code=status.HTTP_201_CREATED)

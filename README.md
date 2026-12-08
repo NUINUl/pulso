@@ -14,7 +14,7 @@ docker compose up -d --build
 curl http://localhost:8000/health
 ```
 
-Interactive API docs: http://localhost:8000/docs
+Dashboard: http://localhost:8000 · Interactive API docs: http://localhost:8000/docs
 
 Run the tests:
 
@@ -46,6 +46,7 @@ Limits are enforced by the backend, which returns `402 Payment Required` when a 
 | --- | --- |
 | `app/core/` | Settings, database connection, models and plan limits |
 | `app/api/` | API (FastAPI): auth and monitors |
+| `app/web/` | Frontend (HTML, CSS, vanilla JS): login, dashboard and public status page |
 | `app/worker/` | Background worker: checks URLs, detects outages, sends email alerts |
 | `app/tests/` | Unit tests (pytest) |
 | `app/migrations/` | Alembic migrations |

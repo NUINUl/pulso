@@ -23,6 +23,8 @@ class UserOut(BaseModel):
     email: str
     plan: Plan
     status_slug: str
+    max_monitors: int = 0
+    min_interval_seconds: int = 0
 
 
 class MonitorIn(BaseModel):
@@ -48,3 +50,18 @@ class MonitorOut(BaseModel):
     is_active: bool
     status: MonitorStatus
     last_checked_at: datetime | None
+    uptime_24h: float | None = None  # filled in by the list endpoint
+    last_latency_ms: int | None = None
+
+
+class PublicMonitor(BaseModel):
+    """What the public status page shows. No URLs: they may be private."""
+    name: str
+    status: MonitorStatus
+    uptime_24h: float | None
+
+
+class PublicStatus(BaseModel):
+    slug: str
+    branded: bool  # True = show "Powered by Pulso" (Free plan)
+    monitors: list[PublicMonitor]

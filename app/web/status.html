@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Status</title>
+  <script src="/static/theme.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap" style="max-width:760px;">
+      <!-- Shown only to the logged-in owner of this page -->
+      <a id="back" class="btn quiet" href="/dashboard" hidden>← Back to dashboard</a>
+      <span id="spacer"></span>
+      <button class="quiet icon-btn" type="button" data-theme-toggle aria-label="Switch light/dark theme" title="Switch theme"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+    </div>
+  </header>
+
+  <main class="wrap" style="max-width:760px;">
+    <section class="status-hero">
+      <h1>Service status</h1>
+      <div id="overall" class="overall" role="status"><span class="pill">Loading</span></div>
+    </section>
+    <ul id="list" class="status-list"></ul>
+    <footer class="footer">
+      <span id="updated" class="mono"></span>
+      <span id="powered"></span>
+    </footer>
+  </main>
+
+  <script src="/static/api.js"></script>
+  <script src="/static/status.js"></script>
+</body>
+</html>
