@@ -1,3 +1,8 @@
+x-app-env: &app-env
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+  SECRET_KEY: ${SECRET_KEY}
+  ENVIRONMENT: ${ENVIRONMENT}
+
 services:
   db:
     image: postgres:17
@@ -15,16 +20,28 @@ services:
 
   api:
     build: ./app
-    environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-      SECRET_KEY: ${SECRET_KEY}
-      ENVIRONMENT: ${ENVIRONMENT}
+    environment: *app-env
     depends_on:
       db:
         condition: service_healthy
     # Reachable only from your own machine; in production traffic comes through Cloudflare Tunnel
     ports:
       - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+
+  worker:
+    build: ./app
+    command: ["python", "-m", "worker.main"]
+    environment: *app-env
+    depends_on:
+      # Waits until the API is healthy, so the migrations have already created the tables
+      api:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
