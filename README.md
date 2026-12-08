@@ -51,7 +51,12 @@ Limits are enforced by the backend, which returns `402 Payment Required` when a 
 | `app/tests/` | Unit tests (pytest) |
 | `app/migrations/` | Alembic migrations |
 | `compose.yaml` | Services to run everything together |
+| `docs/` | Troubleshooting guide |
 
 ## Problems I solved
 
 - **Alembic could not import app modules inside the container** (`ModuleNotFoundError: No module named 'core'`). Fixed by setting `PYTHONPATH=/app` in the Dockerfile.
+- **The API crashed on every start after renaming a migration.** Two files had the same revision id (`0001`), so Alembic could not resolve the history. Fixed by keeping a single file per revision.
+- **Alerts seemed not to fire during tests.** By design, a monitor goes down only after 2 consecutive failed checks, so detection takes about 2 × the check interval. Documented it and tested with a 60-second interval.
+
+More errors and how to fix them: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
