@@ -29,7 +29,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    # Reachable only from your own machine; in production traffic comes through Cloudflare Tunnel
+    # Reachable only from this machine; public traffic comes through Cloudflare Tunnel
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -49,7 +49,6 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-volumes:
   cloudflared:
     image: cloudflare/cloudflared:latest
     command: tunnel --no-autoupdate run
@@ -59,4 +58,8 @@ volumes:
       api:
         condition: service_healthy
     restart: unless-stopped
+    # Only started in production: docker compose --profile prod up -d
     profiles: ["prod"]
+
+volumes:
+  db_data:
