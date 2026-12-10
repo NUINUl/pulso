@@ -1,8 +1,76 @@
 # Pulso
 
-Uptime monitoring with Free and Pro plans. Pulso checks your websites, records latency and alerts you when they go down and when they recover.
+**Uptime monitoring SaaS with Free and Pro plans.** Pulso checks your websites, records latency, and emails you when they go down and when they recover. Each user gets a public status page.
 
-> Work in progress: project 1 (core).
+**Live demo:** [pulso.steadyops.me](https://pulso.steadyops.me)
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    user([User]) -->|HTTPS| cf[Cloudflare<br/>DNS + TLS]
+    cf -->|encrypted tunnel| cfd
+
+    subgraph vm[Oracle Cloud VM · Ubuntu 24.04 · Ampere Arm · no inbound ports]
+        cfd[cloudflared] -->|HTTP| api[API<br/>FastAPI + web UI]
+        api --> db[(PostgreSQL)]
+        worker[Worker<br/>checks + alerts] --> db
+    end
+
+    worker -->|HTTP checks| sites([Monitored websites])
+    worker -->|SMTP| mail([Email alerts])
+    db -.->|daily pg_dump| os[(Oracle Object Storage)]
+```
+
+- **No inbound ports for the app.** `cloudflared` opens an outbound connection to Cloudflare, so the server's public IP never serves web traffic. Only SSH (port 22) is open, and only to my IP.
+- **Everything runs in Docker Compose:** API, worker, database and tunnel, each with health checks and automatic restarts.
+- **Infrastructure cost: $0.** Oracle Always Free VM and Object Storage, Cloudflare free plan, free domain.
+
+## Features
+
+| Feature | Free | Pro |
+| --- | --- | --- |
+| Monitors | 5 | 50 |
+| Check interval | Every 5 min | Every 1 min |
+| History | 7 days | 90 days |
+| Status page | "Powered by Pulso" | Unbranded |
+
+Limits are enforced by the backend, which returns `402 Payment Required` when a limit is exceeded. The frontend only displays them.
+
+## How outage detection works
+
+1. Every 15 s the worker picks the monitors whose interval has elapsed and checks them in parallel (up to 20 at a time).
+2. A monitor is marked **down only after 2 consecutive failures**, to avoid false alarms from a single network blip.
+3. Going down opens an incident and sends one email; recovering closes it and sends another. No repeated alerts while a site stays down.
+4. Results are saved to the database **before** emails are sent.
+
+## Tech stack
+
+| Area | Tools |
+| --- | --- |
+| Backend | Python 3.13, FastAPI, SQLAlchemy 2, Alembic, PostgreSQL 17 |
+| Worker | asyncio, httpx, SMTP |
+| Frontend | HTML, CSS, vanilla JavaScript (light and dark themes) |
+| Infrastructure | Docker Compose, Oracle Cloud (Ampere A1 VM, Object Storage), Cloudflare (DNS, TLS, Tunnel) |
+| Testing | pytest, httpx `MockTransport` |
+
+## Security
+
+- Passwords hashed with **bcrypt**; sessions in a cookie **signed** with `SECRET_KEY`, HTTPS-only in production.
+- Every query filters by the owner's `user_id`, so users cannot read or edit each other's monitors.
+- Login returns the same error for a wrong email or a wrong password, so it does not reveal which emails exist.
+- User-provided text is escaped before rendering (prevents XSS). The public status page never shows monitored URLs.
+- Containers run as an **unprivileged user**. Interactive API docs (`/docs`) are disabled in production.
+- Server: SSH with keys only (no passwords, no root login), automatic security updates, SSH restricted to one IP.
+- Backups authenticate with an Oracle **instance principal**: no cloud API keys are stored on the server.
+
+## Backups
+
+- `scripts/backup.sh` runs daily via cron: `pg_dump` → gzip → upload to a private Object Storage bucket. It refuses to upload an empty dump.
+- A bucket lifecycle rule deletes backups older than **14 days**.
+- `scripts/restore-test.sh` restores the latest backup into a throwaway database and prints row counts, proving the backup is usable without touching production data.
 
 ## Run locally
 
@@ -14,49 +82,54 @@ docker compose up -d --build
 curl http://localhost:8000/health
 ```
 
-Dashboard: http://localhost:8000 · Interactive API docs: http://localhost:8000/docs
+- Dashboard: http://localhost:8000
+- Interactive API docs (development only): http://localhost:8000/docs
 
 Run the tests:
 
 ```bash
-docker compose run --rm api pytest -v
+docker compose run --rm api pytest -v -p no:cacheprovider
 ```
 
-## How outage detection works
+## Deploy (production)
 
-1. Every 15 s the worker picks the monitors whose interval has elapsed and checks them in parallel.
-2. A monitor is marked **down only after 2 consecutive failures**, to avoid false alarms from a single network blip.
-3. Going down opens an incident and sends one email; recovering closes the incident and sends another. No repeated alerts while it stays down.
-4. Results are committed to the database **before** emails are sent.
+On the server, with a Cloudflare Tunnel token in `.env` (`CLOUDFLARE_TUNNEL_TOKEN`) and `ENVIRONMENT=prod`:
 
-## Plans
+```bash
+git pull
+docker compose --profile prod up -d --build
+```
 
-| Feature | Free | Pro |
-| --- | --- | --- |
-| Monitors | 5 | 50 |
-| Check interval | Every 5 min | Every 1 min |
-| History | 7 days | 90 days |
-| Status page | "Powered by Pulso" | Unbranded |
-
-Limits are enforced by the backend, which returns `402 Payment Required` when a limit is exceeded.
+The `prod` profile adds the `cloudflared` service, which only runs in production.
 
 ## Project structure
 
 | Path | Contents |
 | --- | --- |
 | `app/core/` | Settings, database connection, models and plan limits |
-| `app/api/` | API (FastAPI): auth and monitors |
-| `app/web/` | Frontend (HTML, CSS, vanilla JS): login, dashboard and public status page |
+| `app/api/` | API (FastAPI): auth, monitors, public status |
+| `app/web/` | Frontend: login, dashboard and public status page |
 | `app/worker/` | Background worker: checks URLs, detects outages, sends email alerts |
 | `app/tests/` | Unit tests (pytest) |
 | `app/migrations/` | Alembic migrations |
-| `compose.yaml` | Services to run everything together |
-| `docs/` | Troubleshooting guide |
+| `scripts/` | Backup and restore-test scripts |
+| `docs/` | Troubleshooting guide and screenshots |
+| `compose.yaml` | Services for local development and production |
 
 ## Problems I solved
 
 - **Alembic could not import app modules inside the container** (`ModuleNotFoundError: No module named 'core'`). Fixed by setting `PYTHONPATH=/app` in the Dockerfile.
 - **The API crashed on every start after renaming a migration.** Two files had the same revision id (`0001`), so Alembic could not resolve the history. Fixed by keeping a single file per revision.
 - **Alerts seemed not to fire during tests.** By design, a monitor goes down only after 2 consecutive failed checks, so detection takes about 2 × the check interval. Documented it and tested with a 60-second interval.
+- **The VM could not get a public IP.** The subnet created from the instance form was private. Fixed by creating the network with Oracle's VCN wizard (public subnet + Internet Gateway) and attaching the VM to it.
+- **A generated database password would have broken the connection URL.** Base64 secrets can contain `/` and `+`, which are special characters inside `postgresql://user:password@host`. Caught it before deploying and switched to hex secrets (`openssl rand -hex`).
+- **Backup upload returned `BucketNotFound` (404)** although authentication worked. Oracle returns 404 both for a missing bucket and for one you cannot access. Fixed by recreating the bucket with the exact name used in the IAM policy and the default namespace scope.
 
 More errors and how to fix them: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
+## Roadmap
+
+- [x] **Project 1 — Core:** app, plans, worker, alerts, tests, cloud deployment, backups
+- [ ] **Project 2 — Multi-region probes:** AWS Lambda checks from 3 regions; a site is down only if 2 of 3 agree
+- [ ] **Project 3 — GitOps platform:** Terraform, k3s, Helm and Argo CD
+- [ ] **Project 4 — DevSecOps and SRE:** CI/CD with security scanning, Prometheus/Grafana, SLOs and postmortems
