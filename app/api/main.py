@@ -14,7 +14,13 @@ from core.db import get_db
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
-app = FastAPI(title="Pulso")
+is_prod = settings.environment == "prod"
+app = FastAPI(
+    title="Pulso",
+    docs_url=None if is_prod else "/docs",
+    redoc_url=None,
+    openapi_url=None if is_prod else "/openapi.json",
+)
 
 # Session cookie signed with SECRET_KEY: the browser cannot tamper with it
 app.add_middleware(
